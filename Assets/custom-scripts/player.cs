@@ -5,6 +5,7 @@ using UnityEngine;
 public class player : MonoBehaviour
 {
   public float BestLapTime { get; private set; } = Mathf.Infinity;
+  public float SavedBestLapTime { get; private set; } = Mathf.Infinity;
 
   public float LastLapTime { get; private set; } = 0;
   public float CurrentLapTime { get; private set; } = 0;
@@ -16,12 +17,30 @@ public class player : MonoBehaviour
   private Transform checkpointsParent;
   private int checkpointCount;
   private int checkpointLayer;
-  // Start is called before the first frame update
+  
+  private LapRecorder lapRecorder;
+  private GhostCarController ghostCarController;
+
   void Awake() {
     checkpointsParent = GameObject.Find("Checkpoints").transform;
     checkpointCount = checkpointsParent.childCount;
     checkpointLayer = LayerMask.NameToLayer("Checkpoint");
-    // carController = GetComponent<carController>();
+    
+    lapRecorder = GetComponent<LapRecorder>();
+    ghostCarController = GetComponent<GhostCarController>();
+    
+    if (lapRecorder == null) {
+      lapRecorder = gameObject.AddComponent<LapRecorder>();
+    }
+    
+    if (ghostCarController == null) {
+      ghostCarController = gameObject.AddComponent<GhostCarController>();
+    }
+    
+    SavedBestLapTime = GhostCarSaveManager.GetSavedBestLapTime();
+    BestLapTime = SavedBestLapTime;
+    
+    Debug.Log($"[Player] Loaded saved best lap: {(SavedBestLapTime == Mathf.Infinity ? "None" : SavedBestLapTime.ToString("F2") + "s")}");
   }
 
   void StartLap() {
@@ -29,6 +48,14 @@ public class player : MonoBehaviour
     CurrentLap++;
     lastCheckpointPassed = 1;
     lapTimerTimestamp = Time.time;
+    
+    if (lapRecorder != null) {
+      lapRecorder.StartRecording();
+    }
+    
+    if (CurrentLap == 1 && ghostCarController != null && ghostCarController.HasBestLap) {
+      ghostCarController.StartGhostPlayback();
+    }
   }
 
   void EndLap() {
@@ -36,27 +63,49 @@ public class player : MonoBehaviour
     BestLapTime = Mathf.Min(LastLapTime, BestLapTime);
     Debug.Log("Lap time was " + LastLapTime);
     Debug.Log("Best time is " + BestLapTime);
+    
+    if (lapRecorder != null) {
+      LapData lapData = lapRecorder.StopRecording();
+      if (lapData != null) {
+        if (LastLapTime < SavedBestLapTime) {
+          lapRecorder.SaveAsBestLap();
+          SavedBestLapTime = LastLapTime;
+          
+          if (ghostCarController != null) {
+            ghostCarController.StopGhostPlayback();
+            ghostCarController.LoadBestLap();
+          }
+        }
+      }
+    }
   }
 
   void OnTriggerEnter(Collider collider) {
     if(collider.gameObject.layer == checkpointLayer) {
-      // only care about colliding with the layer that has checkpoints
       if(collider.gameObject.name == "1") {
-        // crossed the finish line
         if(lastCheckpointPassed == checkpointCount)
           EndLap();
-        // regardless of how the lap is finished, a new lap should start
         StartLap();
       }
-      // any of the other checkpoints, make sure they're in order
       else if(collider.gameObject.name == (lastCheckpointPassed+1).ToString())
         lastCheckpointPassed++;
     }
   }
 
-  // Update is called once per frame
   void Update() {
     CurrentLapTime = lapTimerTimestamp > 0 ? Time.time - lapTimerTimestamp : 0;
-
+  }
+  
+  public void ClearSavedData() {
+    GhostCarSaveManager.ClearSavedData();
+    SavedBestLapTime = Mathf.Infinity;
+    BestLapTime = Mathf.Infinity;
+    
+    if (ghostCarController != null) {
+      ghostCarController.StopGhostPlayback();
+      ghostCarController.LoadBestLap();
+    }
+    
+    Debug.Log("[Player] All saved ghost car data cleared");
   }
 }
