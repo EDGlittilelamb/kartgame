@@ -6,10 +6,30 @@ using UnityEngine;
 
 public class carMovement : MonoBehaviour {
 
+	private PowerUpEffectManager effectManager;
+
+	private void Start()
+	{
+		effectManager = GetComponent<PowerUpEffectManager>();
+	}
+
 	public void GetInput()
 	{
+		if (effectManager != null && effectManager.IsSpinning())
+		{
+			m_horizontalInput = 0;
+			m_verticalInput = 0;
+			return;
+		}
+
 		m_horizontalInput = Input.GetAxis("Horizontal");
 		m_verticalInput = -Input.GetAxis("Vertical");
+
+		if (effectManager != null && effectManager.IsReversed())
+		{
+			m_horizontalInput = -m_horizontalInput;
+			m_verticalInput = -m_verticalInput;
+		}
 	}
 
 	private void Steer()
