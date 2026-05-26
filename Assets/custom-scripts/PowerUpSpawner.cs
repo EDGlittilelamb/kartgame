@@ -9,8 +9,18 @@ public class PowerUpSpawner : MonoBehaviour
     public float powerUpDuration = 3f;
     public float cylinderSize = 1f;
 
+    [Tooltip("Optional: assign a PowerUpConfig to override spawn parameters")]
+    public PowerUpConfig powerUpConfig;
+
     private void Start()
     {
+        if (powerUpConfig != null)
+        {
+            spawnInterval = powerUpConfig.spawnInterval;
+            powerUpDuration = powerUpConfig.duration;
+            cylinderSize = powerUpConfig.cylinderSize;
+        }
+
         if (spawnPoints == null || spawnPoints.Count == 0)
         {
             Debug.LogWarning("No spawn points assigned to PowerUpSpawner!");

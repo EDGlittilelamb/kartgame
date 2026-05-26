@@ -1,85 +1,71 @@
 // credit: https://github.com/coderDarren/Unity3D-Cars
 
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
-public class carMovement : MonoBehaviour {
+public class carMovement : MonoBehaviour
+{
+    public WheelCollider frontDriverW, frontPassengerW;
+    public WheelCollider rearDriverW, rearPassengerW;
+    public Transform frontDriverT, frontPassengerT;
+    public Transform rearDriverT, rearPassengerT;
+    public float maxSteerAngle = 15;
+    public float motorForce = 500;
 
-	private PowerUpEffectManager effectManager;
+    [Tooltip("Optional: assign a CarConfig ScriptableObject to override maxSteerAngle and motorForce")]
+    public CarConfig carConfig;
 
-	private void Start()
-	{
-		effectManager = GetComponent<PowerUpEffectManager>();
-	}
+    private CarPhysics carPhysics;
+    private ICarInput input;
+    private PowerUpEffectManager effectManager;
 
-	public void GetInput()
-	{
-		if (effectManager != null && effectManager.IsSpinning())
-		{
-			m_horizontalInput = 0;
-			m_verticalInput = 0;
-			return;
-		}
+    private void Start()
+    {
+        carPhysics = GetComponent<CarPhysics>();
+        if (carPhysics == null)
+            carPhysics = gameObject.AddComponent<CarPhysics>();
 
-		m_horizontalInput = Input.GetAxis("Horizontal");
-		m_verticalInput = -Input.GetAxis("Vertical");
+        if (carConfig != null)
+        {
+            carPhysics.Initialize(carConfig,
+                frontDriverW, frontPassengerW, rearDriverW, rearPassengerW,
+                frontDriverT, frontPassengerT, rearDriverT, rearPassengerT);
+        }
+        else
+        {
+            carPhysics.Initialize(
+                frontDriverW, frontPassengerW, rearDriverW, rearPassengerW,
+                frontDriverT, frontPassengerT, rearDriverT, rearPassengerT,
+                maxSteerAngle, motorForce);
+        }
 
-		if (effectManager != null && effectManager.IsReversed())
-		{
-			m_horizontalInput = -m_horizontalInput;
-			m_verticalInput = -m_verticalInput;
-		}
-	}
+        input = GetComponent<PlayerKeyboardInput>();
+        if (input == null)
+            input = gameObject.AddComponent<PlayerKeyboardInput>();
 
-	private void Steer()
-	{
-		m_steeringAngle = maxSteerAngle * m_horizontalInput;
-		frontDriverW.steerAngle = m_steeringAngle;
-		frontPassengerW.steerAngle = m_steeringAngle;
-	}
+        effectManager = GetComponent<PowerUpEffectManager>();
+    }
 
-	private void Accelerate()
-	{
-		frontDriverW.motorTorque = m_verticalInput * motorForce;
-		frontPassengerW.motorTorque = m_verticalInput * motorForce;
-	}
+    private void FixedUpdate()
+    {
+        float h, v;
 
-	private void UpdateWheelPoses()
-	{
-		UpdateWheelPose(frontDriverW, frontDriverT);
-		UpdateWheelPose(frontPassengerW, frontPassengerT);
-		UpdateWheelPose(rearDriverW, rearDriverT);
-		UpdateWheelPose(rearPassengerW, rearPassengerT);
-	}
+        if (effectManager != null && effectManager.IsSpinning())
+        {
+            h = 0;
+            v = 0;
+        }
+        else
+        {
+            h = input.GetHorizontal();
+            v = input.GetVertical();
 
-	private void UpdateWheelPose(WheelCollider _collider, Transform _transform)
-	{
-		Vector3 _pos = _transform.position;
-		Quaternion _quat = _transform.rotation;
+            if (effectManager != null && effectManager.IsReversed())
+            {
+                h = -h;
+                v = -v;
+            }
+        }
 
-		_collider.GetWorldPose(out _pos, out _quat);
-
-		_transform.position = _pos;
-		_transform.rotation = _quat;
-	}
-
-	private void FixedUpdate()
-	{
-		GetInput();
-		Steer();
-		Accelerate();
-		UpdateWheelPoses();
-	}
-
-	private float m_horizontalInput;
-	private float m_verticalInput;
-	private float m_steeringAngle;
-
-	public WheelCollider frontDriverW, frontPassengerW;
-	public WheelCollider rearDriverW, rearPassengerW;
-	public Transform frontDriverT, frontPassengerT;
-	public Transform rearDriverT, rearPassengerT;
-	public float maxSteerAngle = 15;
-	public float motorForce = 500;
+        carPhysics.FixedTick(h, v);
+    }
 }

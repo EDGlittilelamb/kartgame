@@ -1,66 +1,96 @@
 // credit: https://github.com/coderDarren/Unity3D-Cars
 
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using Unity.MLAgents;
 
-public class carAIMovement : Agent {
+public class carAIMovement : Agent
+{
+    public WheelCollider frontDriverW, frontPassengerW;
+    public WheelCollider rearDriverW, rearPassengerW;
+    public Transform frontDriverT, frontPassengerT;
+    public Transform rearDriverT, rearPassengerT;
+    public float maxSteerAngle = 15;
+    public float motorForce = 500;
 
-	public void GetInput()
-	{
-		m_horizontalInput = Input.GetAxis("Horizontal");
-		m_verticalInput = -Input.GetAxis("Vertical");
-	}
+    [Tooltip("Optional: assign a CarConfig ScriptableObject to override maxSteerAngle and motorForce")]
+    public CarConfig carConfig;
 
-	private void Steer()
-	{
-		m_steeringAngle = maxSteerAngle * m_horizontalInput;
-		frontDriverW.steerAngle = m_steeringAngle;
-		frontPassengerW.steerAngle = m_steeringAngle;
-	}
+    private CarPhysics carPhysics;
+    private AIInput aiInput;
+    private PowerUpEffectManager effectManager;
+    private bool mlAgentsActive = false;
 
-	private void Accelerate()
-	{
-		frontDriverW.motorTorque = m_verticalInput * motorForce;
-		frontPassengerW.motorTorque = m_verticalInput * motorForce;
-	}
+    private void Start()
+    {
+        carPhysics = GetComponent<CarPhysics>();
+        if (carPhysics == null)
+            carPhysics = gameObject.AddComponent<CarPhysics>();
 
-	private void UpdateWheelPoses()
-	{
-		UpdateWheelPose(frontDriverW, frontDriverT);
-		UpdateWheelPose(frontPassengerW, frontPassengerT);
-		UpdateWheelPose(rearDriverW, rearDriverT);
-		UpdateWheelPose(rearPassengerW, rearPassengerT);
-	}
+        if (carConfig != null)
+        {
+            carPhysics.Initialize(carConfig,
+                frontDriverW, frontPassengerW, rearDriverW, rearPassengerW,
+                frontDriverT, frontPassengerT, rearDriverT, rearPassengerT);
+        }
+        else
+        {
+            carPhysics.Initialize(
+                frontDriverW, frontPassengerW, rearDriverW, rearPassengerW,
+                frontDriverT, frontPassengerT, rearDriverT, rearPassengerT,
+                maxSteerAngle, motorForce);
+        }
 
-	private void UpdateWheelPose(WheelCollider _collider, Transform _transform)
-	{
-		Vector3 _pos = _transform.position;
-		Quaternion _quat = _transform.rotation;
+        aiInput = GetComponent<AIInput>();
+        if (aiInput == null)
+            aiInput = gameObject.AddComponent<AIInput>();
 
-		_collider.GetWorldPose(out _pos, out _quat);
+        effectManager = GetComponent<PowerUpEffectManager>();
+    }
 
-		_transform.position = _pos;
-		_transform.rotation = _quat;
-	}
+    private void Update()
+    {
+        if (!mlAgentsActive)
+        {
+            aiInput.SetActions(Input.GetAxis("Horizontal"), -Input.GetAxis("Vertical"));
+        }
+    }
 
-	private void FixedUpdate()
-	{
-		GetInput();
-		Steer();
-		Accelerate();
-		UpdateWheelPoses();
-	}
+    private void FixedUpdate()
+    {
+        float h, v;
 
-	private float m_horizontalInput;
-	private float m_verticalInput;
-	private float m_steeringAngle;
+        if (effectManager != null && effectManager.IsSpinning())
+        {
+            h = 0;
+            v = 0;
+        }
+        else
+        {
+            h = aiInput.GetHorizontal();
+            v = aiInput.GetVertical();
 
-	public WheelCollider frontDriverW, frontPassengerW;
-	public WheelCollider rearDriverW, rearPassengerW;
-	public Transform frontDriverT, frontPassengerT;
-	public Transform rearDriverT, rearPassengerT;
-	public float maxSteerAngle = 15;
-	public float motorForce = 500;
+            if (effectManager != null && effectManager.IsReversed())
+            {
+                h = -h;
+                v = -v;
+            }
+        }
+
+        carPhysics.FixedTick(h, v);
+    }
+
+    public override void OnActionReceived(float[] vectorAction)
+    {
+        if (vectorAction != null && vectorAction.Length >= 2)
+        {
+            aiInput.SetActions(vectorAction[0], vectorAction[1]);
+            mlAgentsActive = true;
+        }
+    }
+
+    public override void Heuristic(float[] actionsOut)
+    {
+        actionsOut[0] = Input.GetAxis("Horizontal");
+        actionsOut[1] = -Input.GetAxis("Vertical");
+    }
 }
