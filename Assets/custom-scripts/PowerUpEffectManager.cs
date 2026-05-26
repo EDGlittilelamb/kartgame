@@ -1,96 +1,79 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PowerUpEffectManager : MonoBehaviour
 {
-    private carMovement movement;
-    private bool isReversed = false;
-    private bool isBoosted = false;
-    private bool isSpinning = false;
-    private float originalMotorForce;
+    [Tooltip("Optional: assign a PowerUpConfig to override default effect parameters")]
+    public PowerUpConfig powerUpConfig;
+
+    private IVehicle vehicle;
+    private Dictionary<PowerUpType, IPowerUpEffect> effects;
+    private IPowerUpEffect activeEffect;
+    private Coroutine activeCoroutine;
 
     private void Start()
     {
-        movement = GetComponent<carMovement>();
-        if (movement != null)
+        vehicle = GetComponent<IVehicle>() as IVehicle;
+        if (vehicle == null)
         {
-            originalMotorForce = movement.motorForce;
+            vehicle = GetComponent<CarPhysics>();
         }
+
+        float boostMultiplier = 2.5f;
+        float spinAngularVelocity = 180f;
+
+        if (powerUpConfig != null)
+        {
+            boostMultiplier = powerUpConfig.boostMultiplier;
+            spinAngularVelocity = powerUpConfig.spinAngularVelocity;
+        }
+
+        effects = new Dictionary<PowerUpType, IPowerUpEffect>
+        {
+            { PowerUpType.YellowSpin, new SpinEffect(spinAngularVelocity) },
+            { PowerUpType.RedBoost, new BoostEffect(boostMultiplier) },
+            { PowerUpType.BlueReverse, new ReverseEffect() }
+        };
+    }
+
+    public void RegisterEffect(PowerUpType type, IPowerUpEffect effect)
+    {
+        effects[type] = effect;
     }
 
     public void ApplyPowerUp(PowerUpType type, float duration)
     {
-        switch (type)
+        if (!effects.ContainsKey(type)) return;
+
+        if (activeEffect != null && activeEffect.IsActive)
         {
-            case PowerUpType.YellowSpin:
-                StopAllCoroutines();
-                StartCoroutine(SpinEffect(duration));
-                break;
-            case PowerUpType.RedBoost:
-                StopAllCoroutines();
-                StartCoroutine(BoostEffect(duration));
-                break;
-            case PowerUpType.BlueReverse:
-                StopAllCoroutines();
-                StartCoroutine(ReverseEffect(duration));
-                break;
+            activeEffect.ForceStop(vehicle);
         }
-    }
-
-    private IEnumerator SpinEffect(float duration)
-    {
-        isSpinning = true;
-        float elapsed = 0f;
-        Rigidbody rb = GetComponent<Rigidbody>();
-
-        while (elapsed < duration)
+        if (activeCoroutine != null)
         {
-            elapsed += Time.deltaTime;
-            if (rb != null)
-            {
-                rb.angularVelocity = new Vector3(0, 180f * Mathf.Deg2Rad, 0);
-            }
-            yield return null;
+            StopCoroutine(activeCoroutine);
         }
 
-        if (rb != null)
-        {
-            rb.angularVelocity = Vector3.zero;
-        }
-        isSpinning = false;
-    }
-
-    private IEnumerator BoostEffect(float duration)
-    {
-        isBoosted = true;
-        if (movement != null)
-        {
-            movement.motorForce = originalMotorForce * 2.5f;
-        }
-
-        yield return new WaitForSeconds(duration);
-
-        if (movement != null)
-        {
-            movement.motorForce = originalMotorForce;
-        }
-        isBoosted = false;
-    }
-
-    private IEnumerator ReverseEffect(float duration)
-    {
-        isReversed = true;
-        yield return new WaitForSeconds(duration);
-        isReversed = false;
+        activeEffect = effects[type];
+        activeCoroutine = StartCoroutine(activeEffect.Apply(vehicle, duration));
     }
 
     public bool IsReversed()
     {
-        return isReversed;
+        if (effects.ContainsKey(PowerUpType.BlueReverse))
+        {
+            return effects[PowerUpType.BlueReverse].IsActive;
+        }
+        return false;
     }
 
     public bool IsSpinning()
     {
-        return isSpinning;
+        if (effects.ContainsKey(PowerUpType.YellowSpin))
+        {
+            return effects[PowerUpType.YellowSpin].IsActive;
+        }
+        return false;
     }
 }
