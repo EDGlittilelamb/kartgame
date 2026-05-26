@@ -1,96 +1,77 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public class PowerUpEffectManager : MonoBehaviour
 {
-    private carMovement movement;
-    private bool isReversed = false;
-    private bool isBoosted = false;
-    private bool isSpinning = false;
-    private float originalMotorForce;
+    private IVehicleController vehicleController;
+    private Dictionary<PowerUpType, IPowerUpEffect> effects = new Dictionary<PowerUpType, IPowerUpEffect>();
+    private Coroutine currentEffectCoroutine;
+
+    private void Awake()
+    {
+        vehicleController = GetComponent<IVehicleController>();
+    }
 
     private void Start()
     {
-        movement = GetComponent<carMovement>();
-        if (movement != null)
+        RegisterEffects();
+    }
+
+    private void RegisterEffects()
+    {
+        // Auto-discover all IPowerUpEffect components on this GameObject
+        IPowerUpEffect[] allEffects = GetComponents<IPowerUpEffect>();
+        foreach (var effect in allEffects)
         {
-            originalMotorForce = movement.motorForce;
+            effects[effect.Type] = effect;
         }
+
+        // Auto-create default effects if none were found (ensures zero-config setup)
+        if (!effects.ContainsKey(PowerUpType.YellowSpin))
+            effects[PowerUpType.YellowSpin] = gameObject.AddComponent<SpinPowerUpEffect>();
+        if (!effects.ContainsKey(PowerUpType.RedBoost))
+            effects[PowerUpType.RedBoost] = gameObject.AddComponent<BoostPowerUpEffect>();
+        if (!effects.ContainsKey(PowerUpType.BlueReverse))
+            effects[PowerUpType.BlueReverse] = gameObject.AddComponent<ReversePowerUpEffect>();
     }
 
     public void ApplyPowerUp(PowerUpType type, float duration)
     {
-        switch (type)
+        if (currentEffectCoroutine != null)
         {
-            case PowerUpType.YellowSpin:
-                StopAllCoroutines();
-                StartCoroutine(SpinEffect(duration));
-                break;
-            case PowerUpType.RedBoost:
-                StopAllCoroutines();
-                StartCoroutine(BoostEffect(duration));
-                break;
-            case PowerUpType.BlueReverse:
-                StopAllCoroutines();
-                StartCoroutine(ReverseEffect(duration));
-                break;
+            StopCoroutine(currentEffectCoroutine);
+            currentEffectCoroutine = null;
+        }
+
+        if (effects.TryGetValue(type, out IPowerUpEffect effect))
+        {
+            currentEffectCoroutine = StartCoroutine(effect.Execute(gameObject, duration, vehicleController));
         }
     }
 
-    private IEnumerator SpinEffect(float duration)
+    /// <summary>
+    /// Query whether any active effect reports the given tag.
+    /// No concrete type references needed — fully decoupled.
+    /// </summary>
+    public bool HasActiveTag(string tag)
     {
-        isSpinning = true;
-        float elapsed = 0f;
-        Rigidbody rb = GetComponent<Rigidbody>();
-
-        while (elapsed < duration)
+        foreach (var kvp in effects)
         {
-            elapsed += Time.deltaTime;
-            if (rb != null)
-            {
-                rb.angularVelocity = new Vector3(0, 180f * Mathf.Deg2Rad, 0);
-            }
-            yield return null;
+            if (kvp.Value.ActiveTags.Contains(tag))
+                return true;
         }
-
-        if (rb != null)
-        {
-            rb.angularVelocity = Vector3.zero;
-        }
-        isSpinning = false;
-    }
-
-    private IEnumerator BoostEffect(float duration)
-    {
-        isBoosted = true;
-        if (movement != null)
-        {
-            movement.motorForce = originalMotorForce * 2.5f;
-        }
-
-        yield return new WaitForSeconds(duration);
-
-        if (movement != null)
-        {
-            movement.motorForce = originalMotorForce;
-        }
-        isBoosted = false;
-    }
-
-    private IEnumerator ReverseEffect(float duration)
-    {
-        isReversed = true;
-        yield return new WaitForSeconds(duration);
-        isReversed = false;
+        return false;
     }
 
     public bool IsReversed()
     {
-        return isReversed;
+        return HasActiveTag("Reversed");
     }
 
     public bool IsSpinning()
     {
-        return isSpinning;
+        return HasActiveTag("Spinning");
     }
 }

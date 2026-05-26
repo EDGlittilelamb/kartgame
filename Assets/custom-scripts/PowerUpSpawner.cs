@@ -9,8 +9,17 @@ public class PowerUpSpawner : MonoBehaviour
     public float powerUpDuration = 3f;
     public float cylinderSize = 1f;
 
+    [Tooltip("Override settings from a ScriptableObject config")]
+    public PowerUpConfigAsset config;
+
     private void Start()
     {
+        if (config != null)
+        {
+            spawnInterval = config.spawnInterval;
+            powerUpDuration = config.boostDuration;
+        }
+
         if (spawnPoints == null || spawnPoints.Count == 0)
         {
             Debug.LogWarning("No spawn points assigned to PowerUpSpawner!");
@@ -42,11 +51,25 @@ public class PowerUpSpawner : MonoBehaviour
 
         PowerUp powerUp = powerUpObject.AddComponent<PowerUp>();
         powerUp.type = randomType;
-        powerUp.duration = powerUpDuration;
+        powerUp.duration = GetDurationForType(randomType);
 
         Rigidbody rb = powerUpObject.AddComponent<Rigidbody>();
         rb.isKinematic = true;
         rb.useGravity = false;
+    }
+
+    private float GetDurationForType(PowerUpType type)
+    {
+        if (config != null)
+        {
+            switch (type)
+            {
+                case PowerUpType.YellowSpin: return config.spinDuration;
+                case PowerUpType.RedBoost: return config.boostDuration;
+                case PowerUpType.BlueReverse: return config.reverseDuration;
+            }
+        }
+        return powerUpDuration;
     }
 
     private GameObject CreatePowerUpCylinder(PowerUpType type)

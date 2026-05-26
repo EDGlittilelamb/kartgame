@@ -1,12 +1,5 @@
 using UnityEngine;
 
-public enum PowerUpType
-{
-    YellowSpin,
-    RedBoost,
-    BlueReverse
-}
-
 public class PowerUp : MonoBehaviour
 {
     public PowerUpType type;

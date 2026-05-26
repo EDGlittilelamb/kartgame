@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -16,12 +16,18 @@ public class player : MonoBehaviour
   private Transform checkpointsParent;
   private int checkpointCount;
   private int checkpointLayer;
-  // Start is called before the first frame update
+
   void Awake() {
     checkpointsParent = GameObject.Find("Checkpoints").transform;
     checkpointCount = checkpointsParent.childCount;
     checkpointLayer = LayerMask.NameToLayer("Checkpoint");
-    // carController = GetComponent<carController>();
+
+    // Register with GameManager and load persisted best lap time
+    if (GameManager.Instance != null)
+    {
+      GameManager.Instance.RegisterPlayer(this);
+      BestLapTime = GameManager.Instance.LoadBestLapTime();
+    }
   }
 
   void StartLap() {
@@ -36,6 +42,12 @@ public class player : MonoBehaviour
     BestLapTime = Mathf.Min(LastLapTime, BestLapTime);
     Debug.Log("Lap time was " + LastLapTime);
     Debug.Log("Best time is " + BestLapTime);
+
+    // Persist best lap time via GameManager
+    if (GameManager.Instance != null)
+    {
+      GameManager.Instance.SaveBestLapTime(BestLapTime);
+    }
   }
 
   void OnTriggerEnter(Collider collider) {
@@ -58,5 +70,13 @@ public class player : MonoBehaviour
   void Update() {
     CurrentLapTime = lapTimerTimestamp > 0 ? Time.time - lapTimerTimestamp : 0;
 
+  }
+
+  void OnDestroy()
+  {
+    if (GameManager.Instance != null)
+    {
+      GameManager.Instance.UnregisterPlayer(this);
+    }
   }
 }

@@ -1,66 +1,60 @@
 // credit: https://github.com/coderDarren/Unity3D-Cars
 
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using Unity.MLAgents;
+using Unity.MLAgents.Sensors;
 
-public class carAIMovement : Agent {
+public class carAIMovement : Agent
+{
+    [HideInInspector] public VehiclePhysicsController physicsController;
+    private float[] pendingActions = new float[2];
 
-	public void GetInput()
-	{
-		m_horizontalInput = Input.GetAxis("Horizontal");
-		m_verticalInput = -Input.GetAxis("Vertical");
-	}
+    private void Awake()
+    {
+        physicsController = GetComponent<VehiclePhysicsController>();
+    }
 
-	private void Steer()
-	{
-		m_steeringAngle = maxSteerAngle * m_horizontalInput;
-		frontDriverW.steerAngle = m_steeringAngle;
-		frontPassengerW.steerAngle = m_steeringAngle;
-	}
+    public override void CollectObservations(VectorSensor sensor)
+    {
+        Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            sensor.AddObservation(rb.velocity);
+            sensor.AddObservation(rb.angularVelocity);
+        }
 
-	private void Accelerate()
-	{
-		frontDriverW.motorTorque = m_verticalInput * motorForce;
-		frontPassengerW.motorTorque = m_verticalInput * motorForce;
-	}
+        if (physicsController != null)
+        {
+            sensor.AddObservation(physicsController.frontDriverW.steerAngle);
+            sensor.AddObservation(physicsController.frontDriverW.rpm);
+        }
+    }
 
-	private void UpdateWheelPoses()
-	{
-		UpdateWheelPose(frontDriverW, frontDriverT);
-		UpdateWheelPose(frontPassengerW, frontPassengerT);
-		UpdateWheelPose(rearDriverW, rearDriverT);
-		UpdateWheelPose(rearPassengerW, rearPassengerT);
-	}
+    public override void OnActionReceived(float[] vectorAction)
+    {
+        // vectorAction[0] = steering (-1 to 1)
+        // vectorAction[1] = acceleration (-1 to 1)
+        pendingActions[0] = Mathf.Clamp(vectorAction[0], -1f, 1f);
+        pendingActions[1] = Mathf.Clamp(vectorAction[1], -1f, 1f);
+    }
 
-	private void UpdateWheelPose(WheelCollider _collider, Transform _transform)
-	{
-		Vector3 _pos = _transform.position;
-		Quaternion _quat = _transform.rotation;
+    public override void Heuristic(in ActionsOut actionsOut)
+    {
+        // Fallback to keyboard input when Behavior Type is set to "Heuristic Only" in Inspector.
+        // ML-Agents calls this automatically, then feeds result into OnActionReceived.
+        var actions = new float[2];
+        actions[0] = Input.GetAxis("Horizontal");
+        actions[1] = -Input.GetAxis("Vertical");
+        actionsOut.ContinuousActions = actions;
+    }
 
-		_collider.GetWorldPose(out _pos, out _quat);
-
-		_transform.position = _pos;
-		_transform.rotation = _quat;
-	}
-
-	private void FixedUpdate()
-	{
-		GetInput();
-		Steer();
-		Accelerate();
-		UpdateWheelPoses();
-	}
-
-	private float m_horizontalInput;
-	private float m_verticalInput;
-	private float m_steeringAngle;
-
-	public WheelCollider frontDriverW, frontPassengerW;
-	public WheelCollider rearDriverW, rearPassengerW;
-	public Transform frontDriverT, frontPassengerT;
-	public Transform rearDriverT, rearPassengerT;
-	public float maxSteerAngle = 15;
-	public float motorForce = 500;
+    private void FixedUpdate()
+    {
+        if (physicsController != null)
+        {
+            physicsController.ApplySteering(pendingActions[0]);
+            physicsController.ApplyAcceleration(pendingActions[1]);
+            physicsController.UpdateWheelPoses();
+        }
+    }
 }
