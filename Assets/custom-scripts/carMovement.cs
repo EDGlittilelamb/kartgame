@@ -1,85 +1,42 @@
 // credit: https://github.com/coderDarren/Unity3D-Cars
 
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
-public class carMovement : MonoBehaviour {
+/// <summary>
+/// 玩家车辆控制器 - 继承 VehicleBase 获取共享物理控制逻辑。
+/// 使用 KeyboardInputProvider 从键盘获取输入，并集成道具效果状态。
+/// </summary>
+public class carMovement : VehicleBase
+{
+    private PowerUpEffectManager m_effectManager;
 
-	private PowerUpEffectManager effectManager;
+    protected override void Awake()
+    {
+        base.Awake();
+        m_effectManager = GetComponent<PowerUpEffectManager>();
 
-	private void Start()
-	{
-		effectManager = GetComponent<PowerUpEffectManager>();
-	}
+        // 必须在 Awake 中创建输入提供者，确保第一帧 FixedUpdate 时 m_inputProvider 不为 null
+        // 如果放在 Start 中，第一个 FixedUpdate 会在 Start 之前执行，导致第一帧无输入
+        SetInputProvider(new KeyboardInputProvider(m_effectManager));
+    }
 
-	public void GetInput()
-	{
-		if (effectManager != null && effectManager.IsSpinning())
-		{
-			m_horizontalInput = 0;
-			m_verticalInput = 0;
-			return;
-		}
+    /// <summary>
+    /// 获取输入 - 委托给注入的 IInputProvider，写入组合物理引擎
+    /// </summary>
+    protected override void GetInput()
+    {
+        if (m_inputProvider != null && m_physics != null)
+        {
+            m_physics.HorizontalInput = m_inputProvider.GetHorizontalInput();
+            m_physics.VerticalInput   = m_inputProvider.GetVerticalInput();
+        }
+    }
 
-		m_horizontalInput = Input.GetAxis("Horizontal");
-		m_verticalInput = -Input.GetAxis("Vertical");
-
-		if (effectManager != null && effectManager.IsReversed())
-		{
-			m_horizontalInput = -m_horizontalInput;
-			m_verticalInput = -m_verticalInput;
-		}
-	}
-
-	private void Steer()
-	{
-		m_steeringAngle = maxSteerAngle * m_horizontalInput;
-		frontDriverW.steerAngle = m_steeringAngle;
-		frontPassengerW.steerAngle = m_steeringAngle;
-	}
-
-	private void Accelerate()
-	{
-		frontDriverW.motorTorque = m_verticalInput * motorForce;
-		frontPassengerW.motorTorque = m_verticalInput * motorForce;
-	}
-
-	private void UpdateWheelPoses()
-	{
-		UpdateWheelPose(frontDriverW, frontDriverT);
-		UpdateWheelPose(frontPassengerW, frontPassengerT);
-		UpdateWheelPose(rearDriverW, rearDriverT);
-		UpdateWheelPose(rearPassengerW, rearPassengerT);
-	}
-
-	private void UpdateWheelPose(WheelCollider _collider, Transform _transform)
-	{
-		Vector3 _pos = _transform.position;
-		Quaternion _quat = _transform.rotation;
-
-		_collider.GetWorldPose(out _pos, out _quat);
-
-		_transform.position = _pos;
-		_transform.rotation = _quat;
-	}
-
-	private void FixedUpdate()
-	{
-		GetInput();
-		Steer();
-		Accelerate();
-		UpdateWheelPoses();
-	}
-
-	private float m_horizontalInput;
-	private float m_verticalInput;
-	private float m_steeringAngle;
-
-	public WheelCollider frontDriverW, frontPassengerW;
-	public WheelCollider rearDriverW, rearPassengerW;
-	public Transform frontDriverT, frontPassengerT;
-	public Transform rearDriverT, rearPassengerT;
-	public float maxSteerAngle = 15;
-	public float motorForce = 500;
+    /// <summary>
+    /// 获取道具效果管理器引用（供外部系统使用）
+    /// </summary>
+    public PowerUpEffectManager GetEffectManager()
+    {
+        return m_effectManager;
+    }
 }

@@ -29,6 +29,12 @@ public class player : MonoBehaviour
     CurrentLap++;
     lastCheckpointPassed = 1;
     lapTimerTimestamp = Time.time;
+
+    // 第一次起跑时通知 GameManager 比赛开始
+    if (CurrentLap == 1 && GameManager.Instance != null)
+    {
+      GameManager.Instance.StartRace();
+    }
   }
 
   void EndLap() {
@@ -36,6 +42,12 @@ public class player : MonoBehaviour
     BestLapTime = Mathf.Min(LastLapTime, BestLapTime);
     Debug.Log("Lap time was " + LastLapTime);
     Debug.Log("Best time is " + BestLapTime);
+
+    // 通知 GameManager 完成一圈，用于数据持久化和事件派发
+    if (GameManager.Instance != null)
+    {
+      GameManager.Instance.ReportLapCompleted(CurrentLap, LastLapTime);
+    }
   }
 
   void OnTriggerEnter(Collider collider) {

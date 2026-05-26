@@ -1,12 +1,9 @@
 using UnityEngine;
 
-public enum PowerUpType
-{
-    YellowSpin,
-    RedBoost,
-    BlueReverse
-}
-
+/// <summary>
+/// 道具拾取组件 - 挂载在道具物体上，处理玩家碰撞拾取逻辑。
+/// 道具类型枚举已分离到 PowerUpType.cs。
+/// </summary>
 public class PowerUp : MonoBehaviour
 {
     public PowerUpType type;
